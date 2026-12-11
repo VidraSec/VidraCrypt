@@ -10,10 +10,6 @@ METADATA_FILE="${METADATA_FILE:-file-metadata.json}"
 ASSUME_YES=false
 
 generate_passphrase() {
-  if ! command -v diceware >/dev/null 2>&1; then
-    error "'diceware' is required to generate a standardized passphrase."
-  fi
-
   # Standardized Diceware method.
   diceware --num 6 --delimiter "."
 }
@@ -83,6 +79,16 @@ error() {
   exit 1
 }
 
+# Exit with an install hint if a required tool is missing.
+require_tool() {
+  local tool="$1" purpose="$2" install="$3"
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "Error: '${tool}' is not installed (needed ${purpose})." >&2
+    echo "Install it: ${install}" >&2
+    exit 1
+  fi
+}
+
 upsert_file_metadata() {
   local metadata_file="$1"
   local original_name="$2"
@@ -143,16 +149,16 @@ if [[ ! -d "$TARGET_DIR" ]]; then
   error "Target directory '$TARGET_DIR' does not exist. Create it first, or set TARGET_DIR to an existing directory."
 fi
 
-if ! command -v age >/dev/null 2>&1; then
-  error "'age' is required but was not found in PATH."
-fi
+# Checked up front, before anything is encrypted or printed as in progress.
+require_tool age "to encrypt the file" \
+  "see https://github.com/FiloSottile/age#installation (e.g. apt install age, brew install age)"
+require_tool diceware "to generate the passphrase" \
+  "pipx install diceware, or your package manager (e.g. apt install diceware)"
 
 if [[ -z "$OUTPUT_NAME" ]]; then
-  if command -v uuidgen >/dev/null 2>&1; then
-    OUTPUT_NAME="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-  else
-    error "'uuidgen' is required when output-name is not provided."
-  fi
+  require_tool uuidgen "to name the encrypted file when no output-name is given" \
+    "your package manager (e.g. apt install uuid-runtime on Debian/Ubuntu; built into macOS)"
+  OUTPUT_NAME="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 fi
 
 DEST_PATH="$TARGET_DIR/$OUTPUT_NAME"
